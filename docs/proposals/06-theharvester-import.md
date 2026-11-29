@@ -17,3 +17,10 @@ Add `nexusrecon/ingest/theharvester.py` and a named offline ingest command in `n
 ## Sequencing
 
 Implement after G01 and G05. The upstream reference is https://github.com/laramies/theHarvester/blob/dcd906d3270ef9125753053c91177785b6c065a2/theHarvester/lib/api/run_evidence.py.
+
+## Command
+
+`nexusrecon evidence import-theharvester INPUT.jsonl OUTPUT.jsonl` writes a
+local evidence archive. It imports hostname and IP observations, retains
+each named producer and its original status, and reports counts for other
+record kinds. Review the archive before sharing any upstream stop reasons.

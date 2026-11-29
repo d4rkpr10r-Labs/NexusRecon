@@ -2198,6 +2198,20 @@ def evidence_import(source: Path, output: Path) -> None:
         raise typer.BadParameter(str(exc)) from exc
 
 
+@evidence_app.command("import-theharvester")
+def evidence_import_theharvester(source: Path, output: Path) -> None:
+    """Convert theHarvester saved JSONL into a validated evidence archive."""
+    from nexusrecon.ingest.evidence_jsonl import write_archive
+    from nexusrecon.ingest.theharvester import read_theharvester
+
+    try:
+        summary, rows, skipped = read_theharvester(source)
+        write_archive(output, summary, rows)
+    except (OSError, ValueError) as exc:
+        raise typer.BadParameter(str(exc)) from exc
+    typer.echo(json.dumps({"imported": len(rows), "unsupported": dict(skipped)}))
+
+
 @import_app.command("stix")
 def ingest_stix(
     campaign_id: str = typer.Argument(...),

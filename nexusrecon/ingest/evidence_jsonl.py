@@ -3,7 +3,8 @@ from __future__ import annotations
 
 import json
 import os
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
+from datetime import datetime
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from typing import Literal
@@ -25,12 +26,17 @@ class Record(BaseModel):
 class ProducerOutcome(Record):
     status: Literal["complete", "partial", "incomplete", "unknown"]
     reason: str | None = None
+    upstream_status: str | None = None
 
 
 class Summary(Record):
     type: Literal["summary"] = "summary"
     version: Literal[1] = 1
     run_id: str = Field(min_length=1)
+    origin: str | None = None
+    target: str | None = None
+    started_at: datetime | None = None
+    completed_at: datetime | None = None
     engagement_id: str = ""
     scope_hash: str = ""
     producers: dict[str, ProducerOutcome] = Field(default_factory=dict)
@@ -48,6 +54,7 @@ class Asset(Record):
     kind: Literal["domain", "subdomain", "ip_address"]
     value: str = Field(min_length=1)
     sources: list[str] = Field(default_factory=list)
+    actions: list[str] = Field(default_factory=list)
     observations: list[Observation] = Field(default_factory=list)
 
 
@@ -73,9 +80,7 @@ EvidenceRow = Asset | Finding | Link
 RECORD_TYPES = {"asset": Asset, "finding": Finding, "relationship": Link}
 
 
-def read_archive(path: Path) -> tuple[Summary, list[EvidenceRow]]:
-    rows: list[EvidenceRow] = []
-    summary = None
+def iter_objects(path: Path) -> Iterator[tuple[int, dict]]:
     size = 0
     with path.open("rb") as stream:
         for lineno in range(1, MAX_RECORDS + 3):
@@ -87,19 +92,29 @@ def read_archive(path: Path) -> tuple[Summary, list[EvidenceRow]]:
                 raise ValueError("Evidence archive exceeds size or record limit.")
             try:
                 raw = json.loads(line)
-                if not isinstance(raw, dict):
-                    raise ValueError("expected an object")
-                if lineno == 1:
-                    if raw.get("type") != "summary" or raw.get("version") != 1:
-                        raise ValueError("expected an evidence summary with version 1")
-                    summary = Summary.model_validate(raw)
-                else:
-                    model = RECORD_TYPES.get(raw.get("type"))
-                    if model is None:
-                        raise ValueError("unknown evidence record type")
-                    rows.append(model.model_validate(raw))
-            except (ValueError, TypeError) as exc:
-                raise ValueError(f"Invalid evidence record on line {lineno}") from exc
+            except ValueError as exc:
+                raise ValueError(f"Invalid JSON on line {lineno}") from exc
+            if not isinstance(raw, dict):
+                raise ValueError(f"Expected an object on line {lineno}")
+            yield lineno, raw
+
+
+def read_archive(path: Path) -> tuple[Summary, list[EvidenceRow]]:
+    rows: list[EvidenceRow] = []
+    summary = None
+    for lineno, raw in iter_objects(path):
+        try:
+            if lineno == 1:
+                if raw.get("type") != "summary" or raw.get("version") != 1:
+                    raise ValueError("expected an evidence summary with version 1")
+                summary = Summary.model_validate(raw)
+            else:
+                model = RECORD_TYPES.get(raw.get("type"))
+                if model is None:
+                    raise ValueError("unknown evidence record type")
+                rows.append(model.model_validate(raw))
+        except (ValueError, TypeError) as exc:
+            raise ValueError(f"Invalid evidence record on line {lineno}") from exc
     if summary is None:
         raise ValueError("Evidence archive is empty.")
     validate_archive(summary, rows)
