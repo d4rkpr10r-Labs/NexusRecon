@@ -366,6 +366,23 @@ class TestStandaloneVerifier:
         assert f"key fingerprint={kp.metadata.fingerprint}" in result.stdout
         assert "Unsigned receipt label: key_id='display-label'" in result.stdout
 
+    @pytest.mark.parametrize("fingerprint", ["", "sha256:" + "0" * 64])
+    def test_explicit_fingerprint_must_match_in_both_verifiers(
+        self, key_dir: Path, bundle_path: Path, fingerprint: str,
+    ):
+        key = generate_keypair("issuer", "p", key_dir=key_dir)
+        sign_bundle(bundle_path, key)
+        receipt = bundle_path.with_name(bundle_path.name + ".receipt.json")
+        public_key = key_dir / "issuer" / "public.pem"
+        with pytest.raises(VerificationError, match="fingerprint"):
+            verify_bundle(bundle_path, receipt, public_key, expected_fingerprint=fingerprint)
+        result = _run_script([
+            "--bundle", str(bundle_path), "--receipt", str(receipt),
+            "--public-key", str(public_key), "--expected-fingerprint", fingerprint,
+        ])
+        assert result.returncode == 1
+        assert "fingerprint" in result.stderr
+
     def test_rejects_modified_bundle(
         self, key_dir: Path, bundle_path: Path,
     ):
