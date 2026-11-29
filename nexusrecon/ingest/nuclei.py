@@ -32,11 +32,13 @@ from urllib.parse import urlparse
 
 import structlog
 
+from nexusrecon.ingest._observation import artifact_hash, observation_time
 from nexusrecon.ingest.types import ImportReport
 from nexusrecon.models.entities import (
     CVEEntity,
     DomainEntity,
     EntityRelationship,
+    ImportedObservation,
     RelationshipType,
     SubdomainEntity,
     URLEntity,
@@ -83,7 +85,7 @@ class NucleiImporter:
             report.warnings.append(f"file not found: {p}")
             return report
         try:
-            body = p.read_text(encoding="utf-8")
+            body = p.read_bytes().decode("utf-8")
         except Exception as exc:
             report.warnings.append(f"read failed: {exc}")
             return report
@@ -102,8 +104,8 @@ class NucleiImporter:
         # 1) jsonl (one finding per line). Nuclei default.
         # 2) JSON array (the ``-json-export`` flag emits this).
         # Try array first; fall back to per-line.
-        body = body.strip()
-        if body.startswith("["):
+        digest = artifact_hash(body)
+        if body.lstrip().startswith("["):
             try:
                 items = json.loads(body)
             except json.JSONDecodeError as exc:
@@ -112,8 +114,8 @@ class NucleiImporter:
             if not isinstance(items, list):
                 report.warnings.append("top-level value is not a list")
                 return report
-            for item in items:
-                self._import_finding(item, graph, report)
+            for index, item in enumerate(items, 1):
+                self._import_finding(item, graph, report, digest, index)
             return report
 
         # JSON-lines mode.
@@ -129,7 +131,7 @@ class NucleiImporter:
                 )
                 report.skipped += 1
                 continue
-            self._import_finding(item, graph, report)
+            self._import_finding(item, graph, report, digest, lineno)
         return report
 
     def _import_finding(
@@ -137,6 +139,8 @@ class NucleiImporter:
         item: Any,
         graph: Any,
         report: ImportReport,
+        digest: str,
+        index: int,
     ) -> None:
         if not isinstance(item, dict):
             report.skipped += 1
@@ -154,6 +158,11 @@ class NucleiImporter:
         severity = str(info.get("severity", "info"))
         confidence = _severity_to_confidence(severity)
 
+        observation = ImportedObservation(
+            artifact_sha256=digest, record_index=index,
+            observed_at=observation_time(item.get("timestamp")),
+        )
+
         # URL entity for the matched location.
         url_id: str | None = None
         if matched_at:
@@ -164,6 +173,7 @@ class NucleiImporter:
                     confidence=confidence,
                 )
                 url_id = graph.add_entity(url_entity)
+                graph.record_observation(url_id, self.source_label, observation)
                 report.entities_added += 1
                 report.counts_by_type["url"] = (
                     report.counts_by_type.get("url", 0) + 1
@@ -191,6 +201,7 @@ class NucleiImporter:
                 )
                 e_type = "domain"
             host_id = graph.add_entity(h)
+            graph.record_observation(host_id, self.source_label, observation)
             report.entities_added += 1
             report.counts_by_type[e_type] = (
                 report.counts_by_type.get(e_type, 0) + 1
@@ -212,6 +223,7 @@ class NucleiImporter:
                 confidence=confidence,
             )
             cve_node_id = graph.add_entity(cve_entity)
+            graph.record_observation(cve_node_id, self.source_label, observation)
             report.entities_added += 1
             report.counts_by_type["cve"] = (
                 report.counts_by_type.get("cve", 0) + 1

@@ -24,16 +24,20 @@ from __future__ import annotations
 
 import csv
 import re
+from hashlib import file_digest
+from io import TextIOWrapper
 from pathlib import Path
 from typing import Any
 
 import structlog
 
+from nexusrecon.ingest._observation import observation_time
 from nexusrecon.ingest.types import ImportReport
 from nexusrecon.models.entities import (
     CVEEntity,
     DomainEntity,
     EmailEntity,
+    ImportedObservation,
     IPAddressEntity,
     SubdomainEntity,
     TechnologyEntity,
@@ -94,18 +98,31 @@ class CSVImporter:
             return report
 
         confidence_column = mapping.get("confidence_column")
+        observed_at_column = mapping.get("observed_at_column")
         confidence_default = float(mapping.get("confidence_default", 0.7))
 
         try:
-            with open(p, encoding="utf-8", newline="") as f:
-                reader = csv.DictReader(f)
+            with p.open("rb") as stream:
+                digest = file_digest(stream, "sha256").hexdigest()
+                stream.seek(0)
+                reader = csv.DictReader(TextIOWrapper(stream, encoding="utf-8", newline=""))
                 if value_column not in (reader.fieldnames or []):
                     report.warnings.append(
                         f"value_column {value_column!r} not in CSV "
                         f"columns {reader.fieldnames}"
                     )
                     return report
+                if observed_at_column and observed_at_column not in (reader.fieldnames or []):
+                    report.warnings.append(f"observation time column {observed_at_column!r} not in CSV")
+                    return report
                 for rownum, row in enumerate(reader, 1):
+                    timestamp = row.get(observed_at_column) if observed_at_column else None
+                    observed_at = observation_time(timestamp)
+                    if timestamp and observed_at is None:
+                        report.warnings.append(f"row {rownum}: observation time requires a UTC offset")
+                    observation = ImportedObservation(
+                        artifact_sha256=digest, record_index=rownum, observed_at=observed_at,
+                    )
                     self._import_row(
                         row, rownum, builder,
                         value_column=value_column,
@@ -113,7 +130,7 @@ class CSVImporter:
                         confidence_default=confidence_default,
                         graph=graph,
                         report=report,
-                        entity_type=entity_type,
+                        observation=observation,
                     )
         except Exception as exc:
             report.warnings.append(f"CSV read failed: {exc}")
@@ -131,7 +148,7 @@ class CSVImporter:
         confidence_default: float,
         graph: Any,
         report: ImportReport,
-        entity_type: str,
+        observation: ImportedObservation,
     ) -> None:
         value = (row.get(value_column) or "").strip()
         if not value:
@@ -161,7 +178,8 @@ class CSVImporter:
             )
             report.skipped += 1
             return
-        graph.add_entity(entity)
+        entity_id = graph.add_entity(entity)
+        graph.record_observation(entity_id, self.source_label, observation)
         report.entities_added += 1
         # Use the ACTUAL entity type the builder produced —
         # ``domain`` mapping with a 3-part value yields a

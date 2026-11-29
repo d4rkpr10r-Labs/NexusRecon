@@ -43,11 +43,13 @@ from typing import Any
 
 import structlog
 
+from nexusrecon.ingest._observation import artifact_hash
 from nexusrecon.ingest.types import ImportReport
 from nexusrecon.models.entities import (
     CVEEntity,
     DomainEntity,
     EntityRelationship,
+    ImportedObservation,
     IPAddressEntity,
     RelationshipType,
     SubdomainEntity,
@@ -81,7 +83,7 @@ class NessusImporter:
             report.warnings.append(f"file not found: {p}")
             return report
         try:
-            xml_text = p.read_text(encoding="utf-8")
+            xml_text = p.read_bytes().decode("utf-8")
         except Exception as exc:
             report.warnings.append(f"read failed: {exc}")
             return report
@@ -103,9 +105,11 @@ class NessusImporter:
 
         # ``.//ReportHost`` works whether the namespace is
         # default or prefixed.
-        for host_elem in root.findall(".//ReportHost"):
+        digest = artifact_hash(xml_text)
+        for index, host_elem in enumerate(root.findall(".//ReportHost"), 1):
             try:
-                self._import_host(host_elem, graph, report)
+                observation = ImportedObservation(artifact_sha256=digest, record_index=index)
+                self._import_host(host_elem, graph, report, observation)
             except Exception as exc:
                 report.warnings.append(
                     f"host {host_elem.get('name', '?')!r}: {exc}"
@@ -118,6 +122,7 @@ class NessusImporter:
         host_elem: ET.Element,
         graph: Any,
         report: ImportReport,
+        observation: ImportedObservation,
     ) -> None:
         host_name = host_elem.get("name", "").strip()
         host_props = self._collect_host_props(host_elem)
@@ -178,6 +183,9 @@ class NessusImporter:
                 report.counts_by_type.get(e_type, 0) + 1
             )
 
+        if host_entity_id:
+            graph.record_observation(host_entity_id, self.source_label, observation)
+
         # Also emit a separate IP entity if we have both fqdn
         # + ip — and link them via RESOLVES_TO.
         if (
@@ -192,6 +200,7 @@ class NessusImporter:
                 confidence=0.85,
             )
             ip_id = graph.add_entity(ip_entity)
+            graph.record_observation(ip_id, self.source_label, observation)
             report.entities_added += 1
             report.counts_by_type["ip_address"] = (
                 report.counts_by_type.get("ip_address", 0) + 1
@@ -221,6 +230,7 @@ class NessusImporter:
                     confidence=0.85,
                 )
                 cve_node_id = graph.add_entity(cve_entity)
+                graph.record_observation(cve_node_id, self.source_label, observation)
                 report.entities_added += 1
                 report.counts_by_type["cve"] = (
                     report.counts_by_type.get("cve", 0) + 1

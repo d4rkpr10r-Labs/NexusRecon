@@ -18,8 +18,9 @@ from typing import Any
 import structlog
 
 from nexusrecon.ingest._json_stream import iter_json_records
+from nexusrecon.ingest._observation import artifact_hash
 from nexusrecon.ingest.types import ImportReport
-from nexusrecon.models.entities import RelationshipType
+from nexusrecon.models.entities import ImportedObservation, RelationshipType
 
 log = structlog.get_logger(__name__)
 
@@ -57,7 +58,7 @@ class AmassImporter:
             report.warnings.append(f"file not found: {p}")
             return report
         try:
-            body = p.read_text(encoding="utf-8")
+            body = p.read_bytes().decode("utf-8")
         except Exception as exc:
             report.warnings.append(f"read failed: {exc}")
             return report
@@ -71,8 +72,10 @@ class AmassImporter:
         source_path: str = "",
     ) -> ImportReport:
         report = ImportReport(importer=self.name, source_path=source_path)
-        for item in iter_json_records(body, report):
-            self._import_record(item, graph, report)
+        digest = artifact_hash(body)
+        for index, item in enumerate(iter_json_records(body, report), 1):
+            observation = ImportedObservation(artifact_sha256=digest, record_index=index)
+            self._import_record(item, graph, report, observation)
         return report
 
     def _import_record(
@@ -80,6 +83,7 @@ class AmassImporter:
         item: dict[str, Any],
         graph: Any,
         report: ImportReport,
+        observation: ImportedObservation,
     ) -> None:
         name = str(item.get("name") or item.get("subdomain") or "").strip().lower()
         if not name:
@@ -103,6 +107,9 @@ class AmassImporter:
             except Exception as exc:
                 report.warnings.append(f"secondary source {amass_src}: {exc}")
 
+        producer = f"amass:{amass_src}" if amass_src else self.source_label
+        graph.record_observation(host_id, producer, observation)
+
         addresses = item.get("addresses") or []
         if isinstance(addresses, list):
             for addr in addresses:
@@ -117,6 +124,7 @@ class AmassImporter:
                     before = (graph.graph.number_of_nodes()
                               if hasattr(graph, "graph") else 0)
                     ip_id = graph.add_ip(ip, source=self.source_label)
+                    graph.record_observation(ip_id, producer, observation)
                     after = (graph.graph.number_of_nodes()
                              if hasattr(graph, "graph") else before)
                     if after > before:
