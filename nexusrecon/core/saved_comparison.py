@@ -18,9 +18,11 @@ def producer_outcomes(entries: list[dict]) -> dict[str, str]:
     return outcomes
 
 
-def _host_sources(state: dict) -> dict[str, set[str]]:
+def hostname_sources(state: dict) -> dict[str, set[str]]:
+    """Collect producer labels by canonical hostname from saved state."""
     hosts: dict[str, set[str]] = {}
-    for node in (state.get("entity_graph") or {}).get("nodes", []):
+    graph = state.get("entity_graph") or state.get("entity_graph_snapshot") or {}
+    for node in graph.get("nodes", []):
         if node.get("entity_type") in {"domain", "subdomain"} and node.get("value"):
             host = node["value"].lower().rstrip(".")
             hosts.setdefault(host, set()).update(node.get("sources") or [])
@@ -44,7 +46,7 @@ def compare_hostnames(old: dict, new: dict, before: dict, after: dict) -> dict[s
     if old_cohort and new_cohort and old_cohort != new_cohort:
         return {"status": "incomparable", "reason": "saved source cohorts differ"}
 
-    a, b = _host_sources(old), _host_sources(new)
+    a, b = hostname_sources(old), hostname_sources(new)
     rows = []
     for host in sorted(a.keys() | b.keys()):
         reason = {}

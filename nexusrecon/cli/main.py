@@ -2162,6 +2162,24 @@ evidence_app = typer.Typer(help="Read and write completed-run evidence archives.
 app.add_typer(evidence_app, name="evidence")
 
 
+@evidence_app.command("contributions")
+def evidence_contributions(campaign_id: str) -> None:
+    """Report saved hostname attribution and known producer completion."""
+    from nexusrecon.core.run_health import read_entries
+    from nexusrecon.core.saved_comparison import producer_outcomes
+    from nexusrecon.core.source_contributions import source_contributions
+
+    try:
+        path = _resolve_campaign_state_path(campaign_id)
+        state = json.loads(path.read_text(encoding="utf-8"))
+        outcomes = state.get("producer_outcomes") or producer_outcomes(
+            read_entries(path.parent / "logs" / "audit.jsonl")
+        )
+        typer.echo(json.dumps(source_contributions(state, outcomes), indent=2))
+    except (OSError, ValueError) as exc:
+        raise typer.BadParameter(str(exc)) from exc
+
+
 @evidence_app.command("export")
 def evidence_export(campaign_id: str, output: Path) -> None:
     """Write a versioned evidence archive from a saved run."""
