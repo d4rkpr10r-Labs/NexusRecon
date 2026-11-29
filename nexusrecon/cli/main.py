@@ -1049,6 +1049,9 @@ def export(
         help="Jira project key for --format jira.",
     ),
     output: str | None = typer.Option(None, "--output", "-o", help="Output file path"),
+    finding_id: list[str] | None = typer.Option(None, "--finding-id", help="Repeat to select IDs."),
+    field: list[str] | None = typer.Option(None, "--field", help="Repeat to order client fields."),
+    severity: str | None = typer.Option(None, "--severity"),
 ) -> None:
     """Export campaign findings to CSV, JSON, or Markdown."""
     config = get_config()
@@ -1083,6 +1086,15 @@ def export(
             output = str(state_path.parent / f"findings_export.{fmt}")
 
     out_path = Path(output)
+    if finding_id or field or severity is not None:
+        from nexusrecon.export.selection import write_selection
+
+        try:
+            count = write_selection(out_path, fmt, findings, finding_id or [], field or [], severity)
+        except ValueError as exc:
+            raise typer.BadParameter(str(exc)) from exc
+        typer.echo(f"Exported {count} findings to {out_path}")
+        return
     out_path.parent.mkdir(parents=True, exist_ok=True)
 
     if fmt == "csv":

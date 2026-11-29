@@ -17,3 +17,9 @@ Add optional selection to the CSV and JSON paths of `nexusrecon/cli/main.py`. Ac
 ## Sequencing
 
 Core selection can proceed independently; integrate G03 before claiming disposition-aware export.
+
+## Command
+
+Use `nexusrecon export CAMPAIGN --format json --finding-id ID --field title
+--field source`. Repeat IDs or fields as needed. CSV writes the selected
+header even for zero matches. JSON writes an empty array.
