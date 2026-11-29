@@ -273,6 +273,13 @@ def _map_entity(entity: dict[str, Any]) -> dict[str, Any] | None:
     # on both SDOs and SCOs in STIX 2.1).
     if entity.get("sources"):
         obj["x_nexusrecon_sources"] = list(entity["sources"])
+    observations = [
+        {"source": rec["source"], **rec["observation"]}
+        for rec in entity.get("provenance", [])
+        if rec.get("observation")
+    ]
+    if observations:
+        obj["x_nexusrecon_observations"] = observations
     if entity.get("entity_id"):
         obj["x_nexusrecon_entity_id"] = entity["entity_id"]
     return obj

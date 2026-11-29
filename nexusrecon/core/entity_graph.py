@@ -101,25 +101,20 @@ _EXCLUSIVE_REL_TYPES: frozenset[str] = frozenset({
 })
 
 
-def _provenance_key(rec: Any) -> tuple[str, str | None, str | None]:
-    """Dedup key for provenance union on entity merge."""
-    if isinstance(rec, dict):
-        return (
-            str(rec.get("source") or ""),
-            rec.get("evidence_hash"),
-            rec.get("tool_name"),
-        )
+def _provenance_key(rec: dict[str, Any]) -> tuple[str, str | None, str | None, str]:
+    """Keep distinct imported observations even when their producer is shared."""
     return (
-        str(getattr(rec, "source", "") or ""),
-        getattr(rec, "evidence_hash", None),
-        getattr(rec, "tool_name", None),
+        str(rec.get("source") or ""),
+        rec.get("evidence_hash"),
+        rec.get("tool_name"),
+        json.dumps(rec.get("observation"), sort_keys=True, default=str),
     )
 
 
 def _serialize_provenance(rec: Any) -> dict[str, Any]:
     """Normalize a ProvenanceRecord / dict for graph node storage."""
     if hasattr(rec, "model_dump"):
-        data = rec.model_dump()
+        data = rec.model_dump(mode="json", exclude_none=True)
     elif isinstance(rec, dict):
         data = dict(rec)
     else:
@@ -141,13 +136,14 @@ def _merge_provenance_lists(
 ) -> list[dict[str, Any]]:
     """Union provenance observations without dropping prior records."""
     out: list[dict[str, Any]] = []
-    seen: set[tuple[str, str | None, str | None]] = set()
+    seen: set[tuple[str, str | None, str | None, str]] = set()
     for rec in list(existing or []) + list(incoming or []):
-        key = _provenance_key(rec)
+        record = _serialize_provenance(rec)
+        key = _provenance_key(record)
         if not key[0] or key in seen:
             continue
         seen.add(key)
-        out.append(_serialize_provenance(rec))
+        out.append(record)
     return out
 
 
@@ -374,6 +370,16 @@ class EntityGraph:
             "sources": list(entity.sources),
         })
         return entity_id
+
+    def record_observation(self, entity_id: str, source: str, observation: Any) -> None:
+        """Attach an external observation to an existing node."""
+        from nexusrecon.models.entities import ProvenanceRecord
+
+        node = self.graph.nodes[entity_id]
+        record = ProvenanceRecord(source=source, observation=observation)
+        node["provenance"] = _merge_provenance_lists(node.get("provenance", []), [record])
+        if source not in node.setdefault("sources", []):
+            node["sources"].append(source)
 
     def get_entity_id(self, entity_type: EntityType, value: str) -> str | None:
         """Return entity_id for a known (type, value) pair, or None."""
