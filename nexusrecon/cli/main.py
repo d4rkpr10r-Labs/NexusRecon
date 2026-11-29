@@ -2273,6 +2273,10 @@ def ingest_csv(
         None, "--confidence-column",
         help="Optional column carrying per-row confidence (0-1 or 0-100).",
     ),
+    observed_at_column: str | None = typer.Option(
+        None, "--observed-at-column",
+        help="Optional ISO-8601 observation time column with UTC offset.",
+    ),
 ) -> None:
     """Import a CSV file via a declarative column mapping."""
     from nexusrecon.ingest import CSVImporter
@@ -2285,6 +2289,7 @@ def ingest_csv(
             "entity_type": entity_type,
             "value_column": value_column,
             "confidence_column": confidence_column,
+            "observed_at_column": observed_at_column,
         },
     )
     _persist_graph_to_state_path(state_path, graph, data)

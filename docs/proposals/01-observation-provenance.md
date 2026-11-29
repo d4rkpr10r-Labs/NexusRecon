@@ -18,13 +18,21 @@ Extend `ProvenanceRecord` in `nexusrecon/models/entities.py`. Distinguish upstre
 
 Independent foundation for G02, G05 and G06.
 
-## Initial field mapping
+## Source artifact references
 
-| Format | Observation reference and time in this change |
-|---|---|
-| BBOT | Canonical typed event/run references, Unix observation time, producer, and enumerated safe tags |
-| Amass | Existing source label. No standardized observation reference or timestamp mapping |
-| Nessus | Existing graph mappings. Plugin IDs describe checks and do not uniquely identify individual observations |
-| Nuclei | Existing graph mappings. Template IDs describe checks and do not uniquely identify individual observations |
-| CSV | Existing column mapping and source label. External observation references require an explicit column contract |
-| STIX | Native export writes the observation extension. Import of third-party extensions requires a defined trust and validation contract |
+The client STIX extension `x_nexusrecon_observations` carries a source label
+and, where available, an original record or run ID. For formats that lack a
+unique observation ID, use `artifact_sha256` and the one-based
+`record_index` to match the original file and locate the source record.
+
+| Importer | Record index | Observation time |
+|---|---|---|
+| Amass | Parsed JSON object ordinal | Unknown |
+| Nessus | XML `ReportHost` ordinal, including evidence derived for that host | Unknown |
+| Nuclei | JSON array position or physical JSONL line number | Timestamp when an explicit offset is present |
+| CSV | Data row ordinal after the header | Optional `--observed-at-column` with an ISO 8601 timestamp and offset |
+| STIX | Position in the bundle’s objects array, plus canonical object and bundle IDs where present | A validated imported extension may carry an upstream time |
+
+These references contain the file digest and logical location. They omit the
+local path and raw record content. An observation imported from another
+bundle remains a claim from that bundle. Signature verification is separate.

@@ -92,6 +92,8 @@ class RelationshipType(StrEnum):
 class ImportedObservation(BaseModel):
     """Exportable reference to an observation in an external artifact."""
 
+    artifact_sha256: str | None = None
+    record_index: int | None = Field(default=None, ge=1)
     record_id: str | None = None
     run_id: str | None = None
     observed_at: datetime | None = None

@@ -41,6 +41,7 @@ from typing import Any
 
 import structlog
 
+from nexusrecon.ingest._observation import artifact_hash, read_stix_observation, stix_reference
 from nexusrecon.ingest.types import ImportReport
 from nexusrecon.models.entities import (
     CloudAssetEntity,
@@ -49,6 +50,7 @@ from nexusrecon.models.entities import (
     EmailEntity,
     EntityRelationship,
     HypothesisEntity,
+    ImportedObservation,
     IPAddressEntity,
     LeadEntity,
     OpenQuestionEntity,
@@ -102,7 +104,7 @@ class STIXBundleImporter:
             report.warnings.append(f"file not found: {p}")
             return report
         try:
-            body = p.read_text(encoding="utf-8")
+            body = p.read_bytes().decode("utf-8")
         except Exception as exc:
             report.warnings.append(f"read failed: {exc}")
             return report
@@ -132,7 +134,9 @@ class STIXBundleImporter:
 
         # Pass 1: entities (every object except relationships).
         stix_id_to_entity_id: dict[str, str] = {}
-        for obj in data.get("objects") or []:
+        digest = artifact_hash(body)
+        run_id = stix_reference(data.get("id"))
+        for index, obj in enumerate(data.get("objects") or [], 1):
             if not isinstance(obj, dict):
                 report.skipped += 1
                 continue
@@ -150,7 +154,20 @@ class STIXBundleImporter:
             if entity_id is None:
                 report.skipped += 1
                 continue
-            stix_id_to_entity_id[obj["id"]] = entity_id
+            record_id = stix_reference(obj.get("id"))
+            graph.record_observation(entity_id, self.source_label, ImportedObservation(
+                artifact_sha256=digest, record_index=index, record_id=record_id, run_id=run_id,
+            ))
+            if isinstance(obj.get("id"), str):
+                stix_id_to_entity_id[obj["id"]] = entity_id
+            upstream = obj.get("x_nexusrecon_observations")
+            if isinstance(upstream, list):
+                for raw in upstream:
+                    observation = read_stix_observation(raw)
+                    if observation is not None:
+                        graph.record_observation(entity_id, *observation)
+                    else:
+                        report.warnings.append(f"object {index}: invalid observation extension")
 
         # Pass 2: relationships.
         for obj in data.get("objects") or []:

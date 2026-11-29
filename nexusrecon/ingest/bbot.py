@@ -23,6 +23,7 @@ from typing import Any
 import structlog
 
 from nexusrecon.ingest._json_stream import iter_json_records
+from nexusrecon.ingest._observation import bbot_tags
 from nexusrecon.ingest.types import ImportReport
 from nexusrecon.models.entities import ImportedObservation, RelationshipType
 
@@ -62,14 +63,11 @@ def _observation(item: dict[str, Any]) -> ImportedObservation:
     if type(timestamp) in (int, float) and -62135596800 < timestamp < 253402300799:
         if math.isfinite(timestamp):
             observed_at = datetime.fromtimestamp(timestamp, UTC)
-    tags = item.get("tags")
-    safe_tags = {"in-scope", "resolved", "unresolved", "subdomain", "domain", "ipv4", "ipv6"}
     return ImportedObservation(
         record_id=reference("id"),
         run_id=reference("scan"),
         observed_at=observed_at,
-        tags=sorted({tag for tag in tags if isinstance(tag, str) and tag in safe_tags})
-        if isinstance(tags, list) else [],
+        tags=bbot_tags(item.get("tags")),
     )
 
 
