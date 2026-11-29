@@ -9,13 +9,13 @@ input. We treat those seriously.
 
 ## Supported versions
 
-The project is pre-beta (``0.5.x``). Security fixes ship against
+The project is in the 0.8.x beta series. Security fixes ship against
 the current minor only. There is no LTS branch.
 
 | Version  | Supported       |
 |----------|-----------------|
-| 0.5.x    | ✅ Active fixes |
-| < 0.5.0  | ❌ Pre-release internal iterations; not for external use |
+| 0.8.x    | ✅ Active fixes |
+| < 0.8.0  | ❌ Pre-release internal iterations; not for external use |
 
 ---
 
@@ -25,7 +25,7 @@ the current minor only. There is no LTS branch.
 itself.** Public issues are visible to anyone watching the repo and
 can be exploited before a fix lands.
 
-**Contact**: open a [GitHub Security Advisory](https://github.com/d4rk-pri0r/NexusRecon/security/advisories/new)
+**Contact**: open a [GitHub Security Advisory](https://github.com/d4rkpr10r-Labs/NexusRecon/security/advisories/new)
 from the repository's Security tab. This is private until the
 maintainer publishes the advisory; only the reporter and the
 maintainer can see it during triage.
