@@ -658,3 +658,14 @@ Privately establish the provenance of the historical SQLite cache before
 tagging. Archive exclusions apply to new distributions; Git history retains
 the original file. Confirm private reporting is enabled at the SECURITY.md
 advisory link and have the release owner sign off on the supported series.
+
+## Saved hostname contributions
+
+Run `nexusrecon evidence contributions CAMPAIGN` to see each saved source's
+exclusive and shared hostname counts and its recorded completion status.
+Each hostname is counted once per source after case and trailing-dot
+normalization. Shared attribution means multiple producer labels reported
+the hostname. It does not establish that their upstream data is independent.
+Scope-only seed hostnames count as unattributed when they have no producer
+label. A source that appears in the saved audit but yielded no hostnames
+still appears in the report. Unknown completion stays explicit.
