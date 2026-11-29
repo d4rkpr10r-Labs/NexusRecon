@@ -30,14 +30,8 @@ def test_offline_client_handoff(tmp_path: Path):
         "agent_messages": [{"agent": "risk_analyst", "analysis": "Unconfirmed CVE-2099-99999."}],
         "run_health": {"degraded": [{"tool": "fixture_provider", "reason": "unavailable"}]},
     }
-    summary = Path(reporter._executive_summary(state)).read_text()
-    coverage = Path(reporter._top_threads_to_pull(state)).read_text()
-    assert domain in summary and f"Source: {bundle.name}" in summary
-    assert "Analyst Assessment" in summary and "CVE-2099-99999" not in summary
-    assert "Not assessed" in coverage and "`fixture_provider`: unavailable" in coverage
-    objects = json.loads(bundle.read_bytes())["objects"]
-    assert any(obj["type"] == "domain-name" and obj["value"] == domain for obj in objects)
-    assert any(obj.get("x_nexusrecon_secret_type") == "synthetic" for obj in objects)
+    summary_name = Path(reporter._executive_summary(state)).name
+    coverage_name = Path(reporter._top_threads_to_pull(state)).name
 
     # The trusted fingerprint comes from the issuer, separately from delivery.
     issuer = tmp_path / "issuer"
@@ -45,18 +39,42 @@ def test_offline_client_handoff(tmp_path: Path):
     sign_bundle(bundle, key)
     shutil.copyfile(issuer / "review" / "public.pem", delivered / "public.pem")
     extract_verifier(delivered / "verify.py")
-    for artifact in delivered.iterdir():
-        data = artifact.read_bytes()
-        assert canary.encode() not in data, artifact.name
-        assert b"BEGIN ENCRYPTED PRIVATE KEY" not in data, artifact.name
-
     reviewer = tmp_path / "reviewer"
     shutil.copytree(delivered, reviewer)
-    result = subprocess.run(
-        [sys.executable, "-I", "verify.py", "--bundle", bundle.name,
-         "--receipt", bundle.name + ".receipt.json", "--public-key", "public.pem",
-         "--expected-fingerprint", key.metadata.fingerprint],
-        cwd=reviewer, capture_output=True, text=True, timeout=20, check=False,
-    )
+
+    def verify(fingerprint: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            [sys.executable, "-I", "verify.py", "--bundle", bundle.name,
+             "--receipt", bundle.name + ".receipt.json", "--public-key", "public.pem",
+             "--expected-fingerprint", fingerprint],
+            cwd=reviewer, capture_output=True, text=True, timeout=20, check=False,
+        )
+
+    result = verify(key.metadata.fingerprint)
     assert result.returncode == 0, result.stderr
     assert key.metadata.fingerprint in result.stdout
+
+    summary = (reviewer / summary_name).read_text(encoding="utf-8")
+    coverage = (reviewer / coverage_name).read_text(encoding="utf-8")
+    assert domain in summary and f"Source: {bundle.name}" in summary
+    assert "Analyst Assessment" in summary and "CVE-2099-99999" not in summary
+    assert "Not assessed" in coverage and "`fixture_provider`: unavailable" in coverage
+
+    received_bundle = reviewer / bundle.name
+    objects = json.loads(received_bundle.read_bytes())["objects"]
+    assert any(obj["type"] == "domain-name" and obj["value"] == domain for obj in objects)
+    assert any(obj.get("x_nexusrecon_secret_type") == "synthetic" for obj in objects)
+    for artifact in reviewer.rglob("*"):
+        if artifact.is_file():
+            data = artifact.read_bytes()
+            assert canary.encode() not in data, artifact.name
+            assert b"PRIVATE KEY-----" not in data, artifact.name
+
+    # The received key matches the receipt but differs from this trusted pin.
+    wrong_pin = verify("sha256:" + "0" * 64)
+    assert wrong_pin.returncode == 1 and "fingerprint pin mismatch" in wrong_pin.stderr
+
+    with received_bundle.open("ab") as stream:
+        stream.write(b"\n")
+    tampered = verify(key.metadata.fingerprint)
+    assert tampered.returncode == 1 and "bundle hash mismatch" in tampered.stderr
