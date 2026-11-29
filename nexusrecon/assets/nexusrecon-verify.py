@@ -163,13 +163,13 @@ def main(argv: list[str] | None = None) -> int:
         )
 
     # Optional pinned checks.
-    if args.expected_key_id and receipt_key_id != args.expected_key_id:
+    if args.expected_key_id is not None and receipt_key_id != args.expected_key_id:
         _fail(
             f"key_id pin mismatch: receipt {receipt_key_id!r} "
             f"vs expected {args.expected_key_id!r}"
         )
     if (
-        args.expected_fingerprint
+        args.expected_fingerprint is not None
         and computed_fp != args.expected_fingerprint
     ):
         _fail(
