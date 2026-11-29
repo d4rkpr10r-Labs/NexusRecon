@@ -267,7 +267,7 @@ class CampaignManager:
     def diff_campaigns(cls, old_campaign_dir: str | Path, new_campaign_dir: str | Path) -> dict[str, Any]:
         """
         Compute diff between two campaign states.
-        Returns new findings, new entities, and changed entities.
+        Returns the finding summary and a coverage-aware hostname comparison.
         """
         old_path = Path(old_campaign_dir) / "state.json"
         new_path = Path(new_campaign_dir) / "state.json"
@@ -278,6 +278,15 @@ class CampaignManager:
         old_state = json.loads(old_path.read_text())
         new_state = json.loads(new_path.read_text())
 
+        from nexusrecon.core.run_health import read_entries
+        from nexusrecon.core.saved_comparison import compare_hostnames, producer_outcomes
+
+        before = old_state.get("producer_outcomes") or producer_outcomes(
+            read_entries(old_path.parent / "logs" / "audit.jsonl")
+        )
+        after = new_state.get("producer_outcomes") or producer_outcomes(
+            read_entries(new_path.parent / "logs" / "audit.jsonl")
+        )
         old_finding_ids = {f.get("finding_id") for f in old_state.get("findings", [])}
         new_findings = [
             f for f in new_state.get("findings", [])
@@ -288,6 +297,7 @@ class CampaignManager:
             "old_campaign": old_state.get("campaign_id"),
             "new_campaign": new_state.get("campaign_id"),
             "new_findings": new_findings,
+            "hostname_comparison": compare_hostnames(old_state, new_state, before, after),
             "new_finding_count": len(new_findings),
             "old_finding_count": len(old_state.get("findings", [])),
             "new_total_finding_count": len(new_state.get("findings", [])),
