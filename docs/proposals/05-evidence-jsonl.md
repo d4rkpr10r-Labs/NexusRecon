@@ -17,3 +17,13 @@ Define a versioned JSONL format with a run summary, source outcomes, stable obse
 ## Sequencing
 
 Use G01 provenance and G03 review semantics. Provides the common ingestion contract for G06.
+
+## Version 1 implementation
+
+`nexusrecon evidence export CAMPAIGN FILE` writes a summary with an explicit
+record count, followed by asset, finding and relationship records. Assets are
+limited to domains, subdomains and IPs. Findings carry human-readable saved
+fields and citation hashes. Analysts should review free-text findings before
+sharing. Raw evidence, review history and execution state are omitted.
+`nexusrecon evidence import FILE DESTINATION` validates and atomically writes a
+standalone offline archive. The destination directory must already exist.
