@@ -2160,6 +2160,44 @@ def _print_import_report(report) -> None:
         console.print(f"  [yellow]⚠[/yellow] {w}")
 
 
+evidence_app = typer.Typer(help="Read and write completed-run evidence archives.")
+app.add_typer(evidence_app, name="evidence")
+
+
+@evidence_app.command("export")
+def evidence_export(campaign_id: str, output: Path) -> None:
+    """Write a versioned evidence archive from a saved run."""
+    from nexusrecon.core.finding_review import client_findings
+    from nexusrecon.core.run_health import read_entries
+    from nexusrecon.core.saved_comparison import producer_outcomes
+    from nexusrecon.ingest.evidence_jsonl import project_saved_run, write_archive
+
+    try:
+        path = _resolve_campaign_state_path(campaign_id)
+        state = json.loads(path.read_text(encoding="utf-8"))
+        outcomes = state.get("producer_outcomes") or producer_outcomes(
+            read_entries(path.parent / "logs" / "audit.jsonl")
+        )
+        summary, rows = project_saved_run(
+            state, client_findings(state.get("findings", []), path), outcomes,
+        )
+        write_archive(output, summary, rows)
+    except (OSError, ValueError, KeyError) as exc:
+        raise typer.BadParameter(str(exc)) from exc
+
+
+@evidence_app.command("import")
+def evidence_import(source: Path, output: Path) -> None:
+    """Validate and import a portable run into a local evidence file."""
+    from nexusrecon.ingest.evidence_jsonl import read_archive, write_archive
+
+    try:
+        summary, rows = read_archive(source)
+        write_archive(output, summary, rows)
+    except (OSError, ValueError) as exc:
+        raise typer.BadParameter(str(exc)) from exc
+
+
 @import_app.command("stix")
 def ingest_stix(
     campaign_id: str = typer.Argument(...),
