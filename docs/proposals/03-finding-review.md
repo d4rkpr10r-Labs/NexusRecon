@@ -17,3 +17,10 @@ Add an engagement-scoped review record keyed by stable finding identity in the s
 ## Sequencing
 
 Can start independently. G04 and G05 consume the review disposition.
+
+## Commands
+
+Use `nexusrecon review set CAMPAIGN FINDING reject --reviewer NAME --reason REASON`
+and `nexusrecon review history CAMPAIGN` for local review. Use `nexusrecon review
+report CAMPAIGN OUTPUT_DIR` to render a new executive summary from the accepted
+finding set. Earlier campaign artifacts and the original evidence remain available.
