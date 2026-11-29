@@ -645,3 +645,16 @@ and verifies the bundle in a separate recipient directory. It also exercises
 rejection of an incorrect fingerprint and of a changed bundle. Only the STIX
 bundle is signed. Obtain the expected fingerprint directly from the issuer
 through an independent channel.
+
+## Release artifact sign-off
+
+For the candidate tag, record its commit, CI run URL, test pass/fail/skip
+counts, and the SHA-256 hashes of the reviewed wheel and source distribution.
+Check the source and wheel manifests with `scripts/check_release_archives.py`.
+Run the offline handoff test and verify extraction from a clean installation
+outside the checkout. Record pipx and container results separately for any
+channels advertised. Review dependency licenses, notices and fixture rights.
+Privately establish the provenance of the historical SQLite cache before
+tagging. Archive exclusions apply to new distributions; Git history retains
+the original file. Confirm private reporting is enabled at the SECURITY.md
+advisory link and have the release owner sign off on the supported series.
