@@ -252,7 +252,7 @@ nexusrecon sign <campaign-id> --key-id corp-red-team-2026
 # Verify a signed bundle (installed console entry OR standalone script)
 nexusrecon-verify --bundle stix2-bundle.json \
   --receipt stix2-bundle.json.receipt.json --public-key corp.pub.pem \
-  --expected-fingerprint "$TRUSTED_FINGERPRINT"
+  --expected-fingerprint "${TRUSTED_FINGERPRINT:?obtain the trusted fingerprint first}"
 # Extract the cryptography-only script for auditors without NexusRecon:
 nexusrecon-verify --extract ./nexusrecon-verify.py
 # In-package crypto verify (same receipt schema):

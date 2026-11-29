@@ -635,3 +635,13 @@ find campaigns -name campaign_meta.json -exec jq '.total_llm_cost_usd' {} \; | \
 # Re-run a failed campaign by ID (resumes from last checkpoint)
 nexusrecon run --scope test_scope.yaml --resume CAMPAIGN_ID
 ```
+
+## Offline client handoff
+
+Run `python -m pytest -q tests/integration/test_client_handoff.py`. This test
+renders the executive summary and coverage report, checks the cited domain
+against the JSON bundle, checks the delivered files for a synthetic secret,
+and verifies the bundle in a separate recipient directory. It also exercises
+rejection of an incorrect fingerprint and of a changed bundle. Only the STIX
+bundle is signed. Obtain the expected fingerprint directly from the issuer
+through an independent channel.
