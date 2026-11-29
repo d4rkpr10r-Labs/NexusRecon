@@ -89,6 +89,15 @@ class RelationshipType(StrEnum):
 # ── Provenance (Phase 0.1) ───────────────────────────────────────────────────
 
 
+class ImportedObservation(BaseModel):
+    """Exportable reference to an observation in an external artifact."""
+
+    record_id: str | None = None
+    run_id: str | None = None
+    observed_at: datetime | None = None
+    tags: list[str] = Field(default_factory=list)
+
+
 class ProvenanceRecord(BaseModel):
     """One observation tying an entity to the tool that surfaced it.
 
@@ -121,6 +130,8 @@ class ProvenanceRecord(BaseModel):
     """When this source observed the entity. Distinct from
     ``BaseEntity.first_seen`` (earliest across all sources)
     and ``last_seen`` (most recent across all sources)."""
+
+    observation: ImportedObservation | None = None
 
     evidence_hash: str | None = None
     """sha256 of the source's raw response — links back to the

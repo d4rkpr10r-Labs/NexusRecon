@@ -1002,6 +1002,44 @@ def tools_check() -> None:
     console.print(f"API keys: {available_keys}/{total_keys} configured")
 
 
+review_app = typer.Typer(help="Record and inspect local finding review decisions.")
+app.add_typer(review_app, name="review")
+
+
+@review_app.command("set")
+def review_set(campaign_id: str, finding_id: str, disposition: str,
+               reviewer: str = typer.Option(...), reason: str = typer.Option(...)) -> None:
+    """Reject or reinstate one saved finding."""
+    from nexusrecon.core.finding_review import record_decision
+
+    try:
+        record_decision(_resolve_campaign_state_path(campaign_id), finding_id,
+                        disposition, reviewer, reason)
+    except (OSError, ValueError) as exc:
+        raise typer.BadParameter(str(exc)) from exc
+
+
+@review_app.command("history")
+def review_history(campaign_id: str) -> None:
+    """Show the internal decision history without modifying observations."""
+    from nexusrecon.core.finding_review import decisions
+
+    typer.echo(json.dumps(decisions(_resolve_campaign_state_path(campaign_id)), indent=2))
+
+
+@review_app.command("report")
+def review_report(campaign_id: str, output_dir: Path) -> None:
+    """Render a fresh executive summary from reviewed saved findings."""
+    from nexusrecon.core.finding_review import client_findings
+    from nexusrecon.reports.engine import ReportEngine
+
+    path = _resolve_campaign_state_path(campaign_id)
+    state = json.loads(path.read_text(encoding="utf-8"))
+    engine = ReportEngine(campaign_id, state.get("engagement_id", ""),
+                          state.get("scope_hash", ""), output_dir)
+    typer.echo(engine.render_reviewed_summary(client_findings(state.get("findings", []), path)))
+
+
 @app.command()
 def export(
     campaign_id: str = typer.Argument(..., help="Campaign ID to export"),
@@ -1011,6 +1049,9 @@ def export(
         help="Jira project key for --format jira.",
     ),
     output: str | None = typer.Option(None, "--output", "-o", help="Output file path"),
+    finding_id: list[str] | None = typer.Option(None, "--finding-id", help="Repeat to select IDs."),
+    field: list[str] | None = typer.Option(None, "--field", help="Repeat to order client fields."),
+    severity: str | None = typer.Option(None, "--severity"),
 ) -> None:
     """Export campaign findings to CSV, JSON, or Markdown."""
     config = get_config()
@@ -1029,7 +1070,9 @@ def export(
         raise typer.Exit(1)
 
     data = json.loads(state_path.read_text(encoding="utf-8"))
-    findings = data.get("findings", [])
+    from nexusrecon.core.finding_review import client_findings
+
+    findings = client_findings(data.get("findings", []), state_path)
 
     if not output:
         # STIX bundles use the canonical name the `sign` command and the
@@ -1043,6 +1086,15 @@ def export(
             output = str(state_path.parent / f"findings_export.{fmt}")
 
     out_path = Path(output)
+    if finding_id or field or severity is not None:
+        from nexusrecon.export.selection import write_selection
+
+        try:
+            count = write_selection(out_path, fmt, findings, finding_id or [], field or [], severity)
+        except ValueError as exc:
+            raise typer.BadParameter(str(exc)) from exc
+        typer.echo(f"Exported {count} findings to {out_path}")
+        return
     out_path.parent.mkdir(parents=True, exist_ok=True)
 
     if fmt == "csv":
