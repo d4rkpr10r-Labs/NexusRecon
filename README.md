@@ -246,9 +246,13 @@ nexusrecon export <campaign-id> --format stix2
 nexusrecon keys generate corp-red-team-2026
 nexusrecon sign <campaign-id> --key-id corp-red-team-2026
 
+# Obtain the expected SHA-256 public-key fingerprint through a trusted
+# channel separate from the handoff. Receipt v1 signs the bundle digest.
+# The key_id label and timestamp are unsigned metadata.
 # Verify a signed bundle (installed console entry OR standalone script)
 nexusrecon-verify --bundle stix2-bundle.json \
-  --receipt stix2-bundle.json.receipt.json --public-key corp.pub.pem
+  --receipt stix2-bundle.json.receipt.json --public-key corp.pub.pem \
+  --expected-fingerprint "$TRUSTED_FINGERPRINT"
 # Extract the cryptography-only script for auditors without NexusRecon:
 nexusrecon-verify --extract ./nexusrecon-verify.py
 # In-package crypto verify (same receipt schema):

@@ -15,7 +15,7 @@ Usage:
     [--expected-fingerprint sha256:...]
 
 Exit codes
-    0  signature verifies + identity matches (if pinned)
+    0  signature verifies and requested fingerprint/label checks pass
     1  any verification failure
 
 The format is fixed by NexusRecon's Receipt v1.x schema —
@@ -88,11 +88,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--public-key", required=True, type=Path)
     parser.add_argument(
         "--expected-key-id", default=None,
-        help="Fail if the receipt's signer key_id differs from this.",
+        help="Match the unsigned key_id label in the receipt.",
     )
     parser.add_argument(
         "--expected-fingerprint", default=None,
-        help="Fail if the public key's fingerprint differs from this.",
+        help="Pin the supplied key to a fingerprint obtained independently.",
     )
     args = parser.parse_args(argv)
 
@@ -163,13 +163,13 @@ def main(argv: list[str] | None = None) -> int:
         )
 
     # Optional pinned checks.
-    if args.expected_key_id and receipt_key_id != args.expected_key_id:
+    if args.expected_key_id is not None and receipt_key_id != args.expected_key_id:
         _fail(
             f"key_id pin mismatch: receipt {receipt_key_id!r} "
             f"vs expected {args.expected_key_id!r}"
         )
     if (
-        args.expected_fingerprint
+        args.expected_fingerprint is not None
         and computed_fp != args.expected_fingerprint
     ):
         _fail(
@@ -200,9 +200,8 @@ def main(argv: list[str] | None = None) -> int:
         _fail("signature does not verify against the supplied public key")
 
     _ok(
-        f"bundle '{args.bundle.name}' signed by "
-        f"key_id={receipt_key_id!r} "
-        f"fingerprint={computed_fp}"
+        f"verified bundle {args.bundle.name!r} with key fingerprint={computed_fp}. "
+        f"Unsigned receipt label: key_id={receipt_key_id!r}."
     )
     return 0
 

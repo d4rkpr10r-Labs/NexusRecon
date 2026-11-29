@@ -137,10 +137,9 @@ def verify_bundle(
     raises :class:`VerificationError` with a descriptive
     message on any failure.
 
-    Optional ``expected_key_id`` / ``expected_fingerprint``
-    pin the verifier to a specific signer — useful when an
-    auditor knows which key SHOULD have signed and wants
-    a substitution attempt to fail loudly."""
+    Supply an independently trusted ``expected_fingerprint`` to pin the key.
+    The optional ``expected_key_id`` compares an unsigned receipt label.
+    Receipt v1 authenticates the bundle hash. Its timestamp is descriptive."""
     bundle = Path(bundle_path).expanduser().resolve()
     if not bundle.exists():
         raise VerificationError(f"bundle not found: {bundle}")
@@ -186,15 +185,15 @@ def _verify_with_public_key(
             f"key computes to {computed_fingerprint!r}"
         )
 
-    # Optional pinned-identity checks.
-    if expected_key_id and receipt.signer_key_id != expected_key_id:
+    # The key ID is a receipt label. Only the fingerprint pins the key.
+    if expected_key_id is not None and receipt.signer_key_id != expected_key_id:
         raise VerificationError(
-            f"key_id mismatch: receipt is from "
+            f"key_id mismatch: receipt label is "
             f"{receipt.signer_key_id!r}, expected "
             f"{expected_key_id!r}"
         )
     if (
-        expected_fingerprint
+        expected_fingerprint is not None
         and computed_fingerprint != expected_fingerprint
     ):
         raise VerificationError(

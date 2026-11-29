@@ -2693,11 +2693,11 @@ def verify_cmd(
     public_key_path: str = typer.Argument(..., help="Path to the signer's public PEM."),
     expected_key_id: str | None = typer.Option(
         None, "--expected-key-id",
-        help="Fail if the receipt's signer key_id differs.",
+        help="Match the unsigned key_id label in the receipt.",
     ),
     expected_fingerprint: str | None = typer.Option(
         None, "--expected-fingerprint",
-        help="Fail if the supplied key's fingerprint differs.",
+        help="Pin the supplied key to a fingerprint obtained independently.",
     ),
 ) -> None:
     """Verify a signed STIX bundle. Exit code 0 on success,
@@ -2721,9 +2721,7 @@ def verify_cmd(
         Panel(
             (
                 f"[bold green]OK — signature verifies.[/bold green]\n"
-                f"  signer:       [cyan]{receipt.signer_key_id}[/cyan]\n"
-                f"  fingerprint:  [cyan]{receipt.signer_fingerprint}[/cyan]\n"
-                f"  signed_at:    [cyan]{receipt.signed_at}[/cyan]\n"
+                f"  verified key fingerprint: {receipt.signer_fingerprint}\n"
                 f"  bundle hash:  [cyan]{receipt.bundle_hash}[/cyan]"
             ),
             title="✓ verify",
