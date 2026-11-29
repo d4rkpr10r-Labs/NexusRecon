@@ -1,11 +1,9 @@
 """Provenance cryptography — Phase 5 PR B.
 
-Signed receipts for STIX exports. Closes a long-standing
-audit gap: today's audit log is tamper-evident *within* a
-campaign (hash-chained, Phase 1 PR D), but a downstream
-auditor with only the exported STIX bundle has no way to
-prove the bundle came from a specific NexusRecon instance at
-a specific time. PR B fixes that.
+Signed receipts let an auditor verify the exact bundle bytes against an
+Ed25519 public key. An independently trusted public-key fingerprint binds
+that key to the expected issuer. The v1 receipt's signing time and key ID
+are unsigned metadata.
 
 Architecture decisions (locked in)
 - **Algorithm**: Ed25519. Small keys, fast verify, modern.
