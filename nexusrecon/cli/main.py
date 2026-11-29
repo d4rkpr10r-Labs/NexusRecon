@@ -1160,19 +1160,9 @@ def export(
         )
         return
     elif fmt == "stix2":
-        # Phase 4 PR B: STIX 2.1 Bundle export. Rebuilds the
-        # EntityGraph from state["entity_graph"] (Phase 0
-        # made this serialised round-trip a first-class
-        # capability) and runs it through the STIX
-        # serialiser.
-        from nexusrecon.core.entity_graph import EntityGraph
         from nexusrecon.export import build_stix_bundle
 
-        graph = EntityGraph.from_state(
-            data,
-            campaign_id=data.get("campaign_id", ""),
-            engagement_id=data.get("engagement_id", ""),
-        )
+        graph = _saved_evidence_graph(data)
         bundle = build_stix_bundle(
             graph,
             scope_hash=data.get("scope_hash", ""),
@@ -2113,16 +2103,24 @@ def _resolve_campaign_state_path(campaign_id: str) -> Path:
     raise FileNotFoundError(f"campaign {campaign_id!r} not found")
 
 
-def _rebuild_graph_from_state_path(state_path: Path):
-    """Common helper for `import` subcommands."""
+def _saved_evidence_graph(data: dict):
+    """Prefer persisted observations, including those imported after the run."""
     from nexusrecon.core.entity_graph import EntityGraph
-    data = json.loads(state_path.read_text(encoding="utf-8"))
-    graph = EntityGraph.from_state(
+
+    snapshot = data.get("entity_graph") or data.get("entity_graph_snapshot")
+    if isinstance(snapshot, dict) and snapshot.get("nodes"):
+        return EntityGraph.from_dict(snapshot)
+    return EntityGraph.from_state(
         data,
         campaign_id=data.get("campaign_id", ""),
         engagement_id=data.get("engagement_id", ""),
     )
-    return graph, data
+
+
+def _rebuild_graph_from_state_path(state_path: Path):
+    """Common helper for importing into a saved campaign's graph."""
+    data = json.loads(state_path.read_text(encoding="utf-8"))
+    return _saved_evidence_graph(data), data
 
 
 def _persist_graph_to_state_path(state_path: Path, graph, data: dict) -> None:

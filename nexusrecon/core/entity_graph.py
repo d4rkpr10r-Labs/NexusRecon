@@ -892,12 +892,14 @@ class EntityGraph:
         """Restore from serialized dict."""
         g = cls(data.get("campaign_id", ""), data.get("engagement_id", ""))
         for node in data.get("nodes", []):
-            nid = node.pop("id")
-            g.graph.add_node(nid, **node)
+            attrs = dict(node)
+            nid = attrs.pop("id")
+            g.graph.add_node(nid, **attrs)
         for edge in data.get("edges", []):
-            s = edge.pop("source")
-            t = edge.pop("target")
-            g.graph.add_edge(s, t, **edge)
+            attrs = dict(edge)
+            source = attrs.pop("source")
+            target = attrs.pop("target")
+            g.graph.add_edge(source, target, **attrs)
         # Rebuild value index
         for nid, data in g.graph.nodes(data=True):
             etype = data.get("entity_type", "")
