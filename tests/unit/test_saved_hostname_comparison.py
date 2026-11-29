@@ -18,3 +18,14 @@ def test_reported_hostname_is_uncertain_when_its_source_fails(tmp_path):
         result = CampaignManager.diff_campaigns(old, new)
         assert result["hostname_comparison"]["hostnames"][0]["status"] == status
         assert result["new_findings"] == []
+
+
+def test_different_seeds_under_same_scope_are_incomparable(tmp_path):
+    for name, host in [("old", "first.example.test"), ("new", "second.example.test")]:
+        folder = tmp_path / name
+        folder.mkdir()
+        (folder / "state.json").write_text(json.dumps({
+            "engagement_id": "one", "scope_hash": "same", "seeds": [host],
+        }))
+    comparison = CampaignManager.diff_campaigns(tmp_path / "old", tmp_path / "new")
+    assert comparison["hostname_comparison"]["status"] == "incomparable"

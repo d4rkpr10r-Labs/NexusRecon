@@ -34,6 +34,11 @@ def compare_hostnames(old: dict, new: dict, before: dict, after: dict) -> dict[s
     context = ("engagement_id", "scope_hash")
     if any(not old.get(key) or old[key] != new.get(key) for key in context):
         return {"status": "incomparable", "reason": "matching saved engagement and scope required"}
+    def seeds(state: dict) -> set[str]:
+        return {seed.strip().lower().rstrip(".") for seed in state.get("seeds") or []}
+
+    if seeds(old) != seeds(new):
+        return {"status": "incomparable", "reason": "saved seed sets differ"}
     old_cohort = set(old.get("source_cohort") or before)
     new_cohort = set(new.get("source_cohort") or after)
     if old_cohort and new_cohort and old_cohort != new_cohort:

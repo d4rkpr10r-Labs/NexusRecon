@@ -21,3 +21,10 @@ def test_selection_projects_before_serializing(tmp_path):
     with pytest.raises(ValueError):
         write_selection(tmp_path / "invalid", "json", [one], [], ["raw_evidence"])
     assert not (tmp_path / "invalid").exists()
+
+
+def test_projection_rejects_nested_data_in_scalar_field(tmp_path):
+    path = tmp_path / "invalid.json"
+    with pytest.raises(ValueError, match="data shape"):
+        write_selection(path, "json", [{"title": {"private": "sensitive"}}], [], ["title"])
+    assert not path.exists()

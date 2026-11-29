@@ -24,3 +24,43 @@ def test_bbot_observations_survive_duplicate_import_save_and_export():
     assert observations[0]["observed_at"] == "2023-07-05T01:02:47.740472Z"
     assert "observed_at" not in observations[1]
     assert all(rec["tags"] == ["in-scope"] for rec in observations)
+
+
+def test_separate_import_invocations_reach_signed_client_export(tmp_path, monkeypatch):
+    from typer.testing import CliRunner
+
+    from nexusrecon.cli.main import app
+    from nexusrecon.core.config import get_config
+    from nexusrecon.crypto import generate_keypair, sign_bundle, verify_bundle
+
+    monkeypatch.setattr(get_config(), "output_dir", str(tmp_path))
+    campaign = tmp_path / "fixture"
+    campaign.mkdir()
+    (campaign / "state.json").write_text(json.dumps({
+        "campaign_id": "fixture", "engagement_id": "fixture", "scope_hash": "fixture",
+        "findings": [],
+    }))
+    event = {"type": "DNS_NAME", "data": "api.example.test", "module": "fixture",
+             "scan": "SCAN:" + "b" * 40, "timestamp": 1688518967}
+    source = tmp_path / "bbot.jsonl"
+    ref_ids = ["DNS_NAME:" + char * 40 for char in ("a", "c")]
+    cli = CliRunner()
+    for ref_id in ref_ids:
+        source.write_text(json.dumps({**event, "id": ref_id}) + "\n")
+        result = cli.invoke(app, ["ingest", "bbot", "fixture", str(source)])
+        assert result.exit_code == 0, result.output
+    dest = tmp_path / "bundle.json"
+    result = cli.invoke(app, ["export", "fixture", "--format", "stix2", "--output", str(dest)])
+    assert result.exit_code == 0, result.output
+    observations = [
+        observation
+        for obj in json.loads(dest.read_text())["objects"]
+        for observation in obj.get("x_nexusrecon_observations", [])
+    ]
+    assert [record["record_id"] for record in observations] == ref_ids
+
+    key = generate_keypair("fixture", "offline", key_dir=tmp_path / "keys")
+    sign_bundle(dest, key)
+    verify_bundle(dest, dest.with_suffix(".json.receipt.json"),
+                  tmp_path / "keys" / "fixture" / "public.pem",
+                  expected_fingerprint=key.metadata.fingerprint)

@@ -26,7 +26,7 @@ def write_selection(
         raise ValueError("Unknown or excluded finding IDs: " + ", ".join(sorted(missing)))
     requested = set(ids)
     rows = [
-        {field: item.get(field) for field in fields}
+        {field: _approved_value(field, item.get(field)) for field in fields}
         for item in findings
         if (not requested or item.get("finding_id") in requested)
         and (severity is None or item.get("severity") == severity)
@@ -41,6 +41,17 @@ def write_selection(
             for row in rows:
                 writer.writerow(_csv_cell(value) for value in row.values())
     return len(rows)
+
+
+def _approved_value(field: str, value: object) -> object:
+    if value is None or isinstance(value, str):
+        return value
+    if field == "confidence" and type(value) in (float, int):
+        return value
+    if field in {"affected_assets", "mitre_techniques"} and isinstance(value, list):
+        if all(isinstance(item, str) for item in value):
+            return value
+    raise ValueError(f"Unexpected data shape for client field {field}.")
 
 
 def _csv_cell(value: object) -> object:
