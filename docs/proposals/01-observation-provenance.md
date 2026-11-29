@@ -17,3 +17,14 @@ Extend `ProvenanceRecord` in `nexusrecon/models/entities.py`. Distinguish upstre
 ## Sequencing
 
 Independent foundation for G02, G05 and G06.
+
+## Initial field mapping
+
+| Format | Observation reference and time in this change |
+|---|---|
+| BBOT | Canonical typed event/run references, Unix observation time, producer, and enumerated safe tags |
+| Amass | Existing source label. No standardized observation reference or timestamp mapping |
+| Nessus | Existing graph mappings. Plugin IDs describe checks and do not uniquely identify individual observations |
+| Nuclei | Existing graph mappings. Template IDs describe checks and do not uniquely identify individual observations |
+| CSV | Existing column mapping and source label. External observation references require an explicit column contract |
+| STIX | Native export writes the observation extension. Import of third-party extensions requires a defined trust and validation contract |
