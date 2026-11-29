@@ -347,6 +347,25 @@ class TestStandaloneVerifier:
         assert result.returncode == 0, result.stderr
         assert "OK" in result.stdout
 
+    def test_unsigned_metadata_is_distinct_from_verified_key(
+        self, key_dir: Path, bundle_path: Path,
+    ):
+        kp = generate_keypair("k1", "p", key_dir=key_dir)
+        sign_bundle(bundle_path, kp)
+        receipt_path = bundle_path.with_name(bundle_path.name + ".receipt.json")
+        envelope = json.loads(receipt_path.read_text())
+        envelope["signer"]["key_id"] = "display-label"
+        envelope["signed_at"] = "2000-01-01T00:00:00Z"
+        receipt_path.write_text(json.dumps(envelope))
+        result = _run_script([
+            "--bundle", str(bundle_path), "--receipt", str(receipt_path),
+            "--public-key", str(key_dir / "k1" / "public.pem"),
+            "--expected-fingerprint", kp.metadata.fingerprint,
+        ])
+        assert result.returncode == 0, result.stderr
+        assert f"key fingerprint={kp.metadata.fingerprint}" in result.stdout
+        assert "Unsigned receipt label: key_id='display-label'" in result.stdout
+
     def test_rejects_modified_bundle(
         self, key_dir: Path, bundle_path: Path,
     ):

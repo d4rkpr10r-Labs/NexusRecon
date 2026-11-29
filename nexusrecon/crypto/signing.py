@@ -137,10 +137,9 @@ def verify_bundle(
     raises :class:`VerificationError` with a descriptive
     message on any failure.
 
-    Optional ``expected_key_id`` / ``expected_fingerprint``
-    pin the verifier to a specific signer — useful when an
-    auditor knows which key SHOULD have signed and wants
-    a substitution attempt to fail loudly."""
+    Supply an independently trusted ``expected_fingerprint`` to pin the key.
+    The optional ``expected_key_id`` compares an unsigned receipt label.
+    Receipt v1 authenticates the bundle hash. Its timestamp is descriptive."""
     bundle = Path(bundle_path).expanduser().resolve()
     if not bundle.exists():
         raise VerificationError(f"bundle not found: {bundle}")
