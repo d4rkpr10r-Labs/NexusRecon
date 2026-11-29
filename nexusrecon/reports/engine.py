@@ -456,6 +456,10 @@ class ReportEngine:
             "",
         ]
 
+    def render_reviewed_summary(self, findings: list[dict[str, Any]]) -> str:
+        """Render reviewed findings without replaying an earlier narrative."""
+        return self._executive_summary({"findings": findings})
+
     def _executive_summary(self, state: dict[str, Any]) -> str:
         """1-page red-team focused summary."""
         findings = state.get("findings", [])

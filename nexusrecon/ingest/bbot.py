@@ -14,6 +14,9 @@ Event shape (NDJSON)::
 """
 from __future__ import annotations
 
+import math
+import re
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -21,7 +24,7 @@ import structlog
 
 from nexusrecon.ingest._json_stream import iter_json_records
 from nexusrecon.ingest.types import ImportReport
-from nexusrecon.models.entities import RelationshipType
+from nexusrecon.models.entities import ImportedObservation, RelationshipType
 
 log = structlog.get_logger(__name__)
 
@@ -43,6 +46,31 @@ def _is_ip(value: str) -> bool:
     ):
         return True
     return ":" in value
+
+
+def _observation(item: dict[str, Any]) -> ImportedObservation:
+    # Canonical BBOT references are opaque hex digests. Avoid copying arbitrary
+    # strings or user-defined tags from an external artifact into client exports.
+    def reference(key: str) -> str | None:
+        value = item.get(key)
+        if isinstance(value, str) and re.fullmatch(r"[A-Z_]+:[a-fA-F0-9]{32,64}", value):
+            return value
+        return None
+
+    observed_at = None
+    timestamp = item.get("timestamp")
+    if type(timestamp) in (int, float) and -62135596800 < timestamp < 253402300799:
+        if math.isfinite(timestamp):
+            observed_at = datetime.fromtimestamp(timestamp, UTC)
+    tags = item.get("tags")
+    safe_tags = {"in-scope", "resolved", "unresolved", "subdomain", "domain", "ipv4", "ipv6"}
+    return ImportedObservation(
+        record_id=reference("id"),
+        run_id=reference("scan"),
+        observed_at=observed_at,
+        tags=sorted({tag for tag in tags if isinstance(tag, str) and tag in safe_tags})
+        if isinstance(tags, list) else [],
+    )
 
 
 class BBOTImporter:
@@ -111,12 +139,18 @@ class BBOTImporter:
         module = str(item.get("module") or "").strip()
 
         if etype == "IP_ADDRESS" or _is_ip(value):
-            self._add_ip(graph, report, value, module=module)
+            node_id = self._add_ip(graph, report, value, module=module)
+            if node_id is not None:
+                graph.record_observation(node_id, f"bbot:{module}" if module else self.source_label,
+                                         _observation(item))
             return
 
         host_id = self._add_dns_name(graph, report, value, module=module)
         if host_id is None:
             return
+
+        graph.record_observation(host_id, f"bbot:{module}" if module else self.source_label,
+                                 _observation(item))
 
         # resolved_hosts → RESOLVES_TO
         for rh in item.get("resolved_hosts") or []:
